@@ -72,27 +72,20 @@
     return !!(k && !isEnglishLangKey(k));
   }
 
-  function hasForeignScriptTitle(i) {
-    var o = (i.originalTitle || '').trim();
-    return !!(o && !/^[\x00-\x7F]+$/.test(o));
-  }
-
   /** Language name for badges when not confirmed English. */
   function worldBadgeLanguageName(i) {
     var k = S.languageKey(i);
     if (k && !isEnglishLangKey(k)) return k;
     if (i.primaryLanguage === 'en') return 'English';
-    if (hasForeignScriptTitle(i)) return 'Subtitled';
-    if (isLikelyNonEnglish(i)) return 'English';
     return 'Subtitled';
   }
 
-  /** TV shelf badge text (fresh picks rail). */
+  /** TV shelf badge text (fresh picks rail). Never claims English without data saying so. */
   function languageLabelForTvBadge(i) {
     var k = S.languageKey(i);
     if (k && !isEnglishLangKey(k)) return k;
-    if (hasForeignScriptTitle(i)) return 'Subtitled';
-    return 'English';
+    if (i.primaryLanguage === 'en') return 'English';
+    return 'Subtitled';
   }
 
   function itemDirectors(i) {
@@ -145,13 +138,14 @@
     if (i.primaryLanguage === 'en') return true;
     var k = S.languageKey(i);
     if (k && isEnglishLangKey(k)) return true;
-    if (!k && !isLikelyNonEnglish(i)) return true;
-    return false;
+    if (k || i.primaryLanguage === 'unknown') return false;
+    return !isLikelyNonEnglish(i);
   }
 
   function isWorldRailCandidate(i) {
     if (i.excludeWorldRail) return false;
     if (i.worldRail) return true;
+    if (i.primaryLanguage === 'en') return false;
     if (hasNonEnglishLabel(i)) return true;
     if (isLikelyNonEnglish(i)) return true;
     return false;

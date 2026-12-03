@@ -1,4 +1,4 @@
-"""Fetch original film/TV language labels from Wikidata (P345 = IMDb id, P364 = language).
+"""Original film/TV language labels: IMDb spoken languages first, Wikidata (P345 = IMDb id, P364 = language) as fallback.
 
 This module exists twice: movies/scripts/ (export builder) and site/scripts/ (GitHub Actions).
 Edits must be applied to both copies so they stay byte-identical.
@@ -270,10 +270,13 @@ def language_info_from_export_field(item: dict) -> tuple[str, str]:
         parts = [str(p).strip() for p in raw if p]
     else:
         parts = [p.strip() for p in str(raw).split(",") if p.strip()]
-    for p in parts:
+    # The first listed language is the primary one; later entries are secondary.
+    for p in parts[:1]:
         pl = p.lower()
+        if pl in ("unknown", "und"):
+            return "", "unknown"
         if pl in ("en", "eng", "english", "american english", "british english"):
-            continue
+            return "", "en"
         if len(p) == 2 and p.isalpha():
             name = ISO_639_1.get(pl)
             if name is not None:
@@ -336,6 +339,75 @@ def fetch_wikidata_language_info(
         if i + batch_size < len(imdb_ids):
             time.sleep(sleep_s)
     return out
+
+
+IMDB_GQL_URL = "https://api.graphql.imdb.com/"
+IMDB_HEADERS = {
+    "Content-Type": "application/json",
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+    "x-imdb-client-name": "imdb-web-next",
+    "x-imdb-user-country": "US",
+}
+# IMDb spoken-language ids that mean "no spoken language" (silent films).
+IMDB_NO_LANGUAGE = frozenset({"zxx", "none"})
+
+
+def fetch_imdb_language_info(
+    imdb_ids: list[str],
+    *,
+    batch_size: int = 100,
+    sleep_s: float = 1.0,
+) -> dict[str, dict[str, str]]:
+    """Return imdb id -> {label, iso} from IMDb's first listed spoken language.
+
+    IMDb lists the primary language first, which Wikidata's P364 cannot tell us
+    (titles often carry several P364 values). English -> label "" and iso en.
+    Titles IMDb returns with no spoken language are omitted.
+    """
+    out: dict[str, dict[str, str]] = {}
+    for i in range(0, len(imdb_ids), batch_size):
+        chunk = imdb_ids[i : i + batch_size]
+        query = "query{ titles(ids:%s){ id spokenLanguages{ spokenLanguages{ id text } } } }" % json.dumps(chunk)
+        req = urllib.request.Request(
+            IMDB_GQL_URL,
+            data=json.dumps({"query": query}).encode(),
+            method="POST",
+            headers=IMDB_HEADERS,
+        )
+        with _urlopen(req, timeout=60) as resp:
+            payload = json.loads(resp.read().decode())
+        for t in (payload.get("data") or {}).get("titles") or []:
+            if not t:
+                continue
+            langs = ((t.get("spokenLanguages") or {}).get("spokenLanguages")) or []
+            for lang in langs:
+                code = str(lang.get("id") or "").strip().lower()
+                text = str(lang.get("text") or "").strip()
+                if not code or code in IMDB_NO_LANGUAGE or text.lower() in IMDB_NO_LANGUAGE:
+                    continue
+                if code in ("en", "eng") or is_english_label(text):
+                    out[t["id"]] = {"label": "", "iso": "en"}
+                else:
+                    out[t["id"]] = {"label": normalize_language_label(text), "iso": code}
+                break
+        if i + batch_size < len(imdb_ids):
+            time.sleep(sleep_s)
+    return out
+
+
+def refresh_imdb_language_cache(cache: dict, ids: list[str]) -> int:
+    """Fetch ids missing from the cache, or cached as False (IMDb had no language yet).
+
+    False entries are retried on every build so new titles pick up a language
+    once IMDb lists one. Returns how many ids were fetched. Raises on network errors.
+    """
+    to_fetch = [i for i in ids if cache.get(i, False) is False]
+    if not to_fetch:
+        return 0
+    new = fetch_imdb_language_info(to_fetch)
+    for i in to_fetch:
+        cache[i] = new.get(i, False)
+    return len(to_fetch)
 
 
 def fetch_wikidata_language_labels(

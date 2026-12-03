@@ -12,8 +12,10 @@ from pathlib import Path
 from scrape_imdb import EPISODE_TYPES, release_date_to_iso, year_from_imdb_title
 from imdb_title_dates import ImdbDateEnricher, is_concrete_iso
 from wikidata_languages import (
-    fetch_wikidata_language_labels,
+    fetch_wikidata_language_info,
     language_label_from_export_field,
+    parse_cache_entry,
+    refresh_imdb_language_cache,
 )
 
 REQUIRED_ITEM_FIELDS = ("id", "title", "year", "imdbRating", "type", "genres", "url")
@@ -100,35 +102,54 @@ def correct_imdb_years(items: list[dict], *, today: date) -> int:
     return corrected
 
 
-def enrich_languages(items: list[dict], cache_path: Path, *, use_wikidata: bool = True) -> None:
+def _write_cache(path: Path, cache: dict) -> None:
+    path.write_text(
+        json.dumps(cache, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+def enrich_languages(
+    items: list[dict],
+    cache_path: Path,
+    *,
+    use_wikidata: bool = True,
+    imdb_cache_path: Path | None = None,
+) -> None:
+    """Set languageLabel: IMDb first spoken language, then Wikidata, then export fields."""
     cache = _load_json_dict(cache_path)
     ids = sorted({item["id"] for item in items if item.get("id")})
-    to_fetch = [i for i in ids if i not in cache]
 
+    imdb_cache = _load_json_dict(imdb_cache_path) if imdb_cache_path else {}
+    if imdb_cache_path and use_wikidata:
+        try:
+            n = refresh_imdb_language_cache(imdb_cache, ids)
+            if n:
+                _write_cache(imdb_cache_path, imdb_cache)
+                print(f"imdb: cached spoken languages for {n} ids")
+        except (OSError, ValueError) as e:
+            print(f"imdb: language lookup skipped ({e})", file=sys.stderr)
+
+    to_fetch = [i for i in ids if i not in cache and not imdb_cache.get(i)]
     if use_wikidata and to_fetch:
         try:
-            new = fetch_wikidata_language_labels(to_fetch)
+            new = fetch_wikidata_language_info(to_fetch)
             for i in to_fetch:
                 cache[i] = new[i] if i in new else False
-            cache_path.write_text(
-                json.dumps(cache, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-                encoding="utf-8",
-            )
+            _write_cache(cache_path, cache)
             print(f"wikidata: cached languages for {len(to_fetch)} new ids")
         except OSError as e:
             print(f"wikidata: skipped ({e})", file=sys.stderr)
 
     for item in items:
         rid = item.get("id") or ""
-        lab = ""
-        if rid in cache:
-            cv = cache[rid]
-            if isinstance(cv, str):
-                lab = cv
-        if not lab:
+        if imdb_cache.get(rid):
+            lab, _ = parse_cache_entry(imdb_cache[rid])
+        elif cache.get(rid):
+            # parse_cache_entry reads both the legacy string and the {label, iso} form.
+            lab, _ = parse_cache_entry(cache[rid])
+        else:
             lab = language_label_from_export_field(item)
-        if lab.lower() == "english":
-            lab = ""
         item["languageLabel"] = lab
 
 
@@ -163,6 +184,7 @@ def main() -> int:
     default_ratings = scripts_dir / "scraped-ratings.json"
     default_out = site / "assets" / "js" / "watchlist-data.js"
     default_cache = scripts_dir / "wikidata-language-cache.json"
+    default_imdb_cache = scripts_dir / "imdb-language-cache.json"
 
     p = argparse.ArgumentParser(description="Build watchlist-data.js from scraped watchlist JSON")
     p.add_argument("--input", type=Path, default=default_in, help="Scraped watchlist JSON")
@@ -174,6 +196,7 @@ def main() -> int:
     )
     p.add_argument("-o", "--output", type=Path, default=default_out, help="Output watchlist-data.js")
     p.add_argument("--language-cache", type=Path, default=default_cache)
+    p.add_argument("--imdb-language-cache", type=Path, default=default_imdb_cache)
     p.add_argument("--no-wikidata", action="store_true")
     p.add_argument(
         "--no-year-refresh",
@@ -213,7 +236,12 @@ def main() -> int:
             print(f"imdb: corrected year on {n_fixed} title(s)")
 
     cache_path = args.language_cache.expanduser().resolve()
-    enrich_languages(items, cache_path, use_wikidata=not args.no_wikidata)
+    enrich_languages(
+        items,
+        cache_path,
+        use_wikidata=not args.no_wikidata,
+        imdb_cache_path=args.imdb_language_cache.expanduser().resolve(),
+    )
 
     src_meta = data.get("meta") or {}
     meta = {
