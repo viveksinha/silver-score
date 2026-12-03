@@ -95,6 +95,7 @@ RATINGS_QUERY = """query($userId: ID!, $first: Int!, $after: String) {
           ratingsSummary { aggregateRating voteCount }
           runtime { seconds }
           genres { genres { text } }
+          spokenLanguages { spokenLanguages { id text } }
           directors: credits(first: 5, filter: { categories: ["director"] }) {
             edges { node { name { nameText { text } } } }
           }
@@ -121,6 +122,16 @@ TYPE_MAP = {
 }
 
 EPISODE_TYPES = {"TV Episode"}
+
+
+def spoken_languages(t: dict) -> list[dict]:
+    """IMDb spokenLanguages -> [{id, text}, ...], primary language first."""
+    langs = ((t.get("spokenLanguages") or {}).get("spokenLanguages")) or []
+    return [
+        {"id": str(x.get("id") or ""), "text": str(x.get("text") or "")}
+        for x in langs
+        if isinstance(x, dict) and x.get("id")
+    ]
 
 
 def release_date_to_iso(release_date: dict | None) -> str:
@@ -188,17 +199,19 @@ def _parse_item(edge: dict) -> dict:
         "votes": votes,
         "dateRated": date_rated,
         "directors": directors,
+        "spokenLanguages": spoken_languages(t),
         "url": f"https://www.imdb.com/title/{tid}",
     }
 
 
-def fetch_all_ratings(user_id: str, *, verbose: bool = False) -> list[dict]:
+def fetch_all_ratings(user_id: str, *, verbose: bool = False, limit: int = 0) -> list[dict]:
     all_items: list[dict] = []
     cursor = None
     page = 0
     while True:
         page += 1
-        variables: dict = {"userId": user_id, "first": PAGE_SIZE}
+        first = min(PAGE_SIZE, limit - len(all_items)) if limit else PAGE_SIZE
+        variables: dict = {"userId": user_id, "first": first}
         if cursor:
             variables["after"] = cursor
         r = _gql_post(RATINGS_QUERY, variables, verbose=(verbose and page == 1))
@@ -212,7 +225,7 @@ def fetch_all_ratings(user_id: str, *, verbose: bool = False) -> list[dict]:
         pi = ur.get("pageInfo") or {}
         total = ur.get("total", "?")
         print(f"  page {page}: fetched {len(edges)} items (total so far: {len(all_items)}/{total})")
-        if not pi.get("hasNextPage"):
+        if not pi.get("hasNextPage") or (limit and len(all_items) >= limit):
             break
         cursor = pi.get("endCursor")
         time.sleep(PAGE_SLEEP)
@@ -346,6 +359,7 @@ def main() -> int:
         help="Output JSON path",
     )
     p.add_argument("--verbose", action="store_true", help="Print first GraphQL response to stderr")
+    p.add_argument("--limit", type=int, default=0, help="Fetch only the N most recent ratings (sample runs)")
     args = p.parse_args()
 
     pid = args.profile_id
@@ -361,7 +375,7 @@ def main() -> int:
         user_id = pid
 
     print(f"fetching ratings for {user_id}...")
-    all_rated = fetch_all_ratings(user_id, verbose=args.verbose)
+    all_rated = fetch_all_ratings(user_id, verbose=args.verbose, limit=args.limit)
     print(f"fetched {len(all_rated)} rated items")
 
     print("computing stats...")

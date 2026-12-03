@@ -18,6 +18,7 @@ from scrape_imdb import (
     _gql_post,
     release_date_to_iso,
     resolve_user_id,
+    spoken_languages,
     year_from_imdb_title,
 )
 
@@ -41,6 +42,7 @@ WATCHLIST_QUERY = """query($userId: ID!, $first: Int!, $after: ID) {
               ratingsSummary { aggregateRating voteCount }
               runtime { seconds }
               genres { genres { text } }
+              spokenLanguages { spokenLanguages { id text } }
               directors: credits(first: 5, filter: { categories: ["director"] }) {
                 edges { node { name { nameText { text } } } }
               }
@@ -88,6 +90,7 @@ def _parse_title(t: dict) -> dict:
         "runtime": runtime_min,
         "votes": votes,
         "directors": directors,
+        "spokenLanguages": spoken_languages(t),
         "url": f"https://www.imdb.com/title/{tid}",
     }
     if premiere_iso:

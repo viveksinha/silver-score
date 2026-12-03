@@ -16,7 +16,7 @@ from wikidata_languages import (
     language_info_from_export_field,
     normalize_language_label,
     parse_cache_entry,
-    refresh_imdb_language_cache,
+    primary_spoken_language,
 )
 
 REQUIRED_TOP_LEVEL = (
@@ -88,23 +88,9 @@ def enrich_languages(
     *,
     use_wikidata: bool = True,
     overrides: dict | None = None,
-    imdb_cache_path: Path | None = None,
 ) -> None:
     cache = _load_json_dict(cache_path)
     ids = sorted({item["id"] for item in data["allItems"] if item.get("id")})
-
-    imdb_cache = _load_json_dict(imdb_cache_path) if imdb_cache_path else {}
-    if imdb_cache_path and use_wikidata:
-        try:
-            n = refresh_imdb_language_cache(imdb_cache, ids)
-            if n:
-                imdb_cache_path.write_text(
-                    json.dumps(imdb_cache, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-                    encoding="utf-8",
-                )
-                print(f"imdb: cached spoken languages for {n} ids")
-        except (OSError, ValueError) as e:
-            print(f"imdb: language lookup skipped ({e})", file=sys.stderr)
     to_fetch = [i for i in ids if i not in cache]
 
     if use_wikidata and to_fetch:
@@ -125,8 +111,10 @@ def enrich_languages(
         lab = ""
         iso = ""
         source = ""
-        if imdb_cache.get(rid):
-            lab, iso = parse_cache_entry(imdb_cache[rid])
+        # Scraped IMDb spoken languages (primary first); scrape-only, kept out of data.js.
+        imdb_primary = primary_spoken_language(item.pop("spokenLanguages", None))
+        if imdb_primary:
+            lab, iso = imdb_primary["label"], imdb_primary["iso"]
             source = "imdb"
         elif rid in cache:
             cv = cache[rid]
@@ -266,7 +254,6 @@ def main() -> int:
     default_in = scripts_dir / "scraped-ratings.json"
     default_out = site / "assets" / "js" / "data.js"
     default_cache = scripts_dir / "wikidata-language-cache.json"
-    default_imdb_cache = scripts_dir / "imdb-language-cache.json"
 
     p = argparse.ArgumentParser(description="Build data.js from scraped ratings JSON")
     p.add_argument(
@@ -287,14 +274,8 @@ def main() -> int:
         default=default_cache,
         help=f"Wikidata language cache path (default: {default_cache})",
     )
-    p.add_argument(
-        "--imdb-language-cache",
-        type=Path,
-        default=default_imdb_cache,
-        help=f"IMDb spoken-language cache path (default: {default_imdb_cache})",
-    )
     p.add_argument("--no-html", action="store_true", help="Skip HTML stamp updates")
-    p.add_argument("--no-wikidata", action="store_true", help="Skip IMDb and Wikidata language queries (caches only)")
+    p.add_argument("--no-wikidata", action="store_true", help="Skip Wikidata queries (cache only)")
     args = p.parse_args()
 
     in_path = args.input.expanduser().resolve()
@@ -316,7 +297,6 @@ def main() -> int:
         cache_path,
         use_wikidata=not args.no_wikidata,
         overrides=overrides,
-        imdb_cache_path=args.imdb_language_cache.expanduser().resolve(),
     )
 
     # Scrape-only fields — keep out of public data.js

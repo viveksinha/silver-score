@@ -433,6 +433,10 @@
     refreshArchiveTable();
   });
 
+  // Deep link: browse.html?sort=dateRated (any sort-by option value) preselects the sort.
+  const sortParam = new URLSearchParams(location.search).get('sort');
+  if (sortParam && sortSelectMap[sortParam]) document.getElementById('sort-by').value = sortParam;
+
   applyFilters();
 
   function setPanel(id) {

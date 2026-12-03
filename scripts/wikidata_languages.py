@@ -352,6 +352,25 @@ IMDB_HEADERS = {
 IMDB_NO_LANGUAGE = frozenset({"zxx", "none"})
 
 
+def primary_spoken_language(langs: list | None) -> dict[str, str] | None:
+    """IMDb spokenLanguages [{id, text}, ...] -> {label, iso} for the first real language.
+
+    IMDb lists the primary language first. English -> label "" and iso en.
+    "No language" entries (silent films) are skipped; None if nothing is left.
+    """
+    for lang in langs or []:
+        if not isinstance(lang, dict):
+            continue
+        code = str(lang.get("id") or "").strip().lower()
+        text = str(lang.get("text") or "").strip()
+        if not code or code in IMDB_NO_LANGUAGE or text.lower() in IMDB_NO_LANGUAGE:
+            continue
+        if code in ("en", "eng") or is_english_label(text):
+            return {"label": "", "iso": "en"}
+        return {"label": normalize_language_label(text), "iso": code}
+    return None
+
+
 def fetch_imdb_language_info(
     imdb_ids: list[str],
     *,
@@ -380,16 +399,9 @@ def fetch_imdb_language_info(
             if not t:
                 continue
             langs = ((t.get("spokenLanguages") or {}).get("spokenLanguages")) or []
-            for lang in langs:
-                code = str(lang.get("id") or "").strip().lower()
-                text = str(lang.get("text") or "").strip()
-                if not code or code in IMDB_NO_LANGUAGE or text.lower() in IMDB_NO_LANGUAGE:
-                    continue
-                if code in ("en", "eng") or is_english_label(text):
-                    out[t["id"]] = {"label": "", "iso": "en"}
-                else:
-                    out[t["id"]] = {"label": normalize_language_label(text), "iso": code}
-                break
+            primary = primary_spoken_language(langs)
+            if primary:
+                out[t["id"]] = primary
         if i + batch_size < len(imdb_ids):
             time.sleep(sleep_s)
     return out
