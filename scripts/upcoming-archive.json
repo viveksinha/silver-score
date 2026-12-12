@@ -1458,34 +1458,6 @@
     "platform": ""
   },
   {
-    "id": "tt21092834",
-    "tmdbId": null,
-    "title": "Verity",
-    "type": "movie",
-    "releaseDate": "2026-10-02",
-    "releaseDateDisplay": "October 2, 2026",
-    "status": "",
-    "genres": [
-      "Psychological Thriller",
-      "Romance"
-    ],
-    "country": "US",
-    "posterUrl": "",
-    "imdbUrl": "https://www.imdb.com/title/tt21092834",
-    "source": "editorial",
-    "sourceReason": "Editor's pick",
-    "relatedTitleId": null,
-    "showTitle": null,
-    "seasonNumber": null,
-    "episodeCount": null,
-    "description": "Colleen Hoover adaptation directed by Michael Showalter. Anne Hathaway and Dakota Johnson star. A struggling writer discovers horrifying secrets in a bestselling author's manuscript.",
-    "tags": [
-      "Thriller",
-      "Adaptation"
-    ],
-    "platform": "Theaters (Amazon MGM)"
-  },
-  {
     "id": "tt32261958",
     "tmdbId": null,
     "title": "Verity",
