@@ -465,7 +465,62 @@
     );
   }
 
+  // ------------------------------------------------------------------
+  // Release history — one collapsed block per past month, newest first.
+  // Reads window.UPCOMING_ARCHIVE (scripts/upcoming-archive.json); the
+  // same filters and search apply.
+  // ------------------------------------------------------------------
+
+  var historySection = document.getElementById('upcoming-history');
+  var historyMonths = document.getElementById('history-months');
+  var archive = (global.UPCOMING_ARCHIVE || []).map(normalize);
+  var openMonths = {}; // keeps opened months open across filter re-renders
+
+  function renderHistory() {
+    if (!historySection || !historyMonths || !archive.length) return;
+    var now = new Date();
+    var thisMonth = now.getFullYear() + '-' + (now.getMonth() < 9 ? '0' : '') + (now.getMonth() + 1);
+    var months = {};
+    archive.forEach(function (it) {
+      var key = it.releaseDateIso.slice(0, 7);
+      if (key >= thisMonth || !matches(it)) return;
+      (months[key] = months[key] || []).push(it);
+    });
+    var keys = Object.keys(months).sort().reverse();
+    historySection.hidden = false;
+    if (!keys.length) {
+      historyMonths.innerHTML = '<p class="section-lede">No past releases match these filters.</p>';
+      return;
+    }
+    var bucket = { granularity: 'month' };
+    historyMonths.innerHTML = keys.map(function (k) {
+      var list = months[k].sort(function (a, b) {
+        if (a.releaseDateIso !== b.releaseDateIso) return a.releaseDateIso < b.releaseDateIso ? -1 : 1;
+        return a.title.localeCompare(b.title);
+      });
+      var label = new Date(k + '-01T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      return (
+        '<details class="timeline-year-block history-month" data-month="' + k + '"' + (openMonths[k] ? ' open' : '') + '>' +
+        '<summary class="timeline-year-label history-month__label">' + esc(label) +
+        ' <span class="timeline-year-count">' + list.length + '</span></summary>' +
+        '<div class="timeline-rail">' + list.map(function (it) { return renderCard(it, bucket); }).join('') + '</div>' +
+        '</details>'
+      );
+    }).join('');
+  }
+
+  if (historyMonths) {
+    // 'toggle' does not bubble, so listen in the capture phase.
+    historyMonths.addEventListener('toggle', function (e) {
+      var d = e.target;
+      if (d && d.classList && d.classList.contains('history-month')) {
+        openMonths[d.getAttribute('data-month')] = d.open;
+      }
+    }, true);
+  }
+
   function render() {
+    renderHistory();
     var matched = items.filter(matches);
     if (countEl) {
       countEl.textContent = 'Showing ' + matched.length + ' of ' + items.length;

@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 6 * * *'   # Daily 6 AM UTC
   workflow_dispatch:
+    inputs:
+      archive_lookback_days:
+        description: 'One-off backfill: also save titles released in the last N days to the release history (e.g. 120)'
+        required: false
+        default: ''
 
 concurrency:
   group: refresh-ratings
@@ -38,6 +43,15 @@ jobs:
       - name: Build watchlist-data.js
         run: python scripts/build_watchlist.py --input scripts/scraped-watchlist.json --ratings scripts/scraped-ratings.json --output assets/js/watchlist-data.js
 
+      - name: Backfill release history (manual runs only)
+        if: ${{ inputs.archive_lookback_days != '' }}
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          LOOKBACK_DAYS: ${{ inputs.archive_lookback_days }}
+        # A longer lookback changes which TV season is picked, so this pass only
+        # feeds scripts/upcoming-archive.json; the normal build below writes the page data.
+        run: python scripts/build_upcoming.py --input scripts/scraped-ratings.json --watchlist scripts/scraped-watchlist.json --lookback-days "$LOOKBACK_DAYS" --no-html -o "$RUNNER_TEMP/upcoming-backfill.js"
+
       - name: Build upcoming-data.js
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
@@ -51,7 +65,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add assets/js/data.js assets/js/watchlist-data.js assets/js/upcoming-data.js index.html "pages/*.html" scripts/wikidata-language-cache.json scripts/upcoming-editorial.json
+          git add assets/js/data.js assets/js/watchlist-data.js assets/js/upcoming-data.js index.html "pages/*.html" scripts/wikidata-language-cache.json scripts/upcoming-editorial.json scripts/upcoming-archive.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0

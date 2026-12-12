@@ -1857,6 +1857,45 @@ nav .nav-links a.active {
   font-weight: 400;
   margin-left: 0.35rem;
 }
+/* UPCOMING — release history (collapsed months) */
+.history-timeline {
+  gap: 0.75rem;
+}
+.history-month__label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-bottom: 0;
+  cursor: pointer;
+  list-style: none;
+}
+.history-month__label::-webkit-details-marker {
+  display: none;
+}
+.history-month__label::before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--transition);
+  margin-right: 0.35rem;
+  align-self: center;
+}
+.history-month[open] > .history-month__label::before {
+  transform: rotate(45deg);
+}
+.history-month__label:hover {
+  color: var(--text);
+}
+.history-month__label:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.history-month[open] > .history-month__label {
+  margin-bottom: 1rem;
+}
 .timeline-card__poster {
   width: 72px;
   height: auto;
