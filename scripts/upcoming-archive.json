@@ -834,6 +834,33 @@
     "platform": ""
   },
   {
+    "id": "tt35512499",
+    "tmdbId": null,
+    "title": "7 Dogs",
+    "type": "movie",
+    "releaseDate": "2026-06-26",
+    "releaseDateDisplay": "June 26, 2026",
+    "status": "",
+    "genres": [
+      "Action",
+      "Comedy",
+      "Crime",
+      "Thriller"
+    ],
+    "country": "",
+    "posterUrl": "",
+    "imdbUrl": "https://www.imdb.com/title/tt35512499",
+    "source": "watchlist",
+    "sourceReason": "On your IMDb watchlist",
+    "relatedTitleId": null,
+    "showTitle": null,
+    "seasonNumber": null,
+    "episodeCount": null,
+    "description": "",
+    "tags": [],
+    "platform": ""
+  },
+  {
     "id": "tt36270432",
     "tmdbId": null,
     "title": "Notes from the Last Row",
