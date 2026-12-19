@@ -2073,5 +2073,34 @@
       "Tarantino"
     ],
     "platform": "Netflix"
+  },
+  {
+    "id": "tt31378509",
+    "tmdbId": null,
+    "title": "Dune: Part Three",
+    "type": "movie",
+    "releaseDate": "2026-12-18",
+    "releaseDateDisplay": "December 18, 2026",
+    "status": "",
+    "genres": [
+      "Sci-Fi",
+      "Epic",
+      "Thriller"
+    ],
+    "country": "US",
+    "posterUrl": "",
+    "imdbUrl": "https://www.imdb.com/title/tt31378509",
+    "source": "editorial",
+    "sourceReason": "Editor's pick",
+    "relatedTitleId": null,
+    "showTitle": null,
+    "seasonNumber": null,
+    "episodeCount": null,
+    "description": "Denis Villeneuve adapts Dune Messiah — Paul's imperial reign, galactic fallout, and new conspiracies years after Part Two. You gave Part One a 9 and Part Two a 10.",
+    "tags": [
+      "Villeneuve",
+      "Sci-Fi"
+    ],
+    "platform": "Theaters (Warner Bros.)"
   }
 ]
